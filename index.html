@@ -1,0 +1,560 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Trophy, Users, Play, Activity, Shield, TrendingUp, DollarSign, RefreshCw, ChevronRight, Info, Calendar, Pause, Globe, Settings, MapPin, CheckCircle2, UserPlus, UserMinus, Zap, BarChart3, MessageSquare, AlertTriangle, Target, X, Eye, Sword, Layout, Gauge } from 'lucide-react';
+
+// --- DATA: REAL SQUAD MAPPING (PES STYLE) ---
+
+const PES_DATABASE = {
+  "Paris Capitale": ["M. Maignon", "Marquinhos", "A. Hakimo", "N. Mendes", "W. Zaire-Emry", "Vitinho", "Fabian Rico", "O. Dembala", "B. Barcolo", "K. Mbappa", "R. Muno"],
+  "Massilia FC": ["G. Rullo", "Leo Balerdo", "Quentin Merlo", "P. Hojbergo", "A. Rabioto", "A. Harito", "M. Greenwoody", "Elye Wahio", "Jonathan Rowo", "V. Rongier", "N. Maupaya"],
+  "Lions du Rhône": ["Lucas Perrio", "Clinton Mata", "D. Caleta-Caro", "N. Maticho", "C. Tolisso", "M. Caquereto", "Rayane Cherko", "A. Lacazetto", "G. Mikautadzo", "Wilfried Zaho", "Said Benrahmo"],
+  "London Red": ["David Rayo", "William Salibo", "Gabriel Magalla", "Ben Whito", "Declan Rico", "M. Odegaardo", "Thomas Parteyo", "Bukayo Sako", "Gabriel Jesuso", "Kai Havertzo", "Gabriel Martino"],
+  "Manchester Blue": ["Edersono", "Ruben Diaso", "Josko Gvardiolo", "Kyle Walkero", "Rodri Hernandez", "Kevin De Bruna", "Phil Fodene", "Bernardo Silve", "Erling Haland", "Jack Grealisho", "Jeremy Dokuo"],
+  "Manchester Red": ["Andre Onano", "Lisandro Martino", "M. de Ligto", "Diogo Daloto", "Kobbie Mainoo", "Casemiro", "Bruno Fernand", "M. Rashfordo", "A. Garnacho", "Rasmus Hojlundo", "Mason Mounto"],
+  "Merseyside Red": ["Alissono", "Virgil Van Dyk", "Ibrahima Konata", "Trent Aler-Arno", "A. MacAlister", "D. Szoboszlo", "Ryan Gravenbercho", "Mohamed Saloh", "Darwin Nunezo", "Luis Diazo", "Cody Gakpo"],
+  "Madrid White": ["T. Courta", "Antonio Rudigo", "Eder Militao", "Dani Carvajalo", "A. Tchouameno", "Jude Bellinghem", "Fede Valverdi", "Vinicio J.", "K. Mbappa", "Rodrygo G.", "Luka Modricho"],
+  "Barcelona Blue-Red": ["M. Ter Stegono", "Ronald Araujo", "Pau Cubarso", "Alejandro Balde", "Pedro G.", "Gavi Paez", "F. de Jongo", "Lamine Yamalo", "Robert Levanski", "Raphinho", "Dani Olmo"],
+  "Munich Red": ["Manuel Neuero", "D. Upamacano", "Kim Min Jao", "Alphonso Daviso", "J. Kimmicho", "Leon Goretzko", "Jamal Musialo", "Leroy Sano", "Harry Kano", "Michael Oliso", "Serge Gnabry"],
+  "Turin White-Black": ["M. Di Gregorio", "Gleison Bremero", "Andrea Cambiaso", "Douglas Luizo", "Manuel Locatelli", "Teun Koopmeino", "Kenan Yildizo", "Dusan Vlahovicho", "Nico Gonzalezo", "Timothy Weaho"]
+};
+
+const GENERIC_NAMES = ["T. Passe", "L. Vitesse", "M. Solide", "H. Gardien", "L. Centre", "R. Tacle", "S. Dribble", "E. But", "J. Petit", "P. Grand", "M. Technique"];
+
+const I18N = {
+  fr: {
+    welcome: "Manager", league: "Ligue", squad: "Effectif", tactics: "Tactique", play: "JOUER LE MATCH", home: "Accueil", week: "S.", ovr: "GÉN",
+    selectLeague: "Choisir la Ligue", setupTeam: "Création du Club", teamName: "Nom du Club", stadiumName: "Stade", start: "DÉMARRER",
+    calendar: "Calendrier", report: "Rapport", stats: { pac: "VIT", sho: "TIR", pas: "PAS", def: "DEF" }
+  },
+  en: {
+    welcome: "Manager", league: "League", squad: "Squad", tactics: "Tactics", play: "PLAY MATCH", home: "Home", week: "W.", ovr: "OVR",
+    selectLeague: "Select League", setupTeam: "Team Setup", teamName: "Team Name", stadiumName: "Stadium", start: "START",
+    calendar: "Calendar", report: "Report", stats: { pac: "PAC", sho: "SHO", pas: "PAS", def: "DEF" }
+  }
+};
+
+const TACTICAL_STYLES = {
+  possession: { name: "Possession", counter: "counter", bonus: { pas: 1.5, sho: 1.0, def: 1.0, pac: 0.9 } },
+  counter: { name: "Contre", counter: "park", bonus: { pac: 1.5, sho: 1.3, def: 0.8, pas: 0.8 } },
+  press: { name: "Gegenpress", counter: "longball", bonus: { def: 1.4, pac: 1.4, sho: 1.0, pas: 1.0 } },
+  longball: { name: "Jeu Long", counter: "possession", bonus: { sho: 1.3, pas: 0.7, def: 1.3, pac: 1.1 } },
+  park: { name: "Le Bus", counter: "press", bonus: { def: 1.8, pac: 0.6, pas: 0.8, sho: 0.8 } }
+};
+
+const FORMATIONS_DATA = {
+  '4-4-2': { mod: { def: 1.1, mid: 1.2, att: 1.0 } },
+  '4-3-3': { mod: { def: 1.0, mid: 1.1, att: 1.5 } },
+  '3-5-2': { mod: { def: 0.9, mid: 1.6, att: 1.1 } },
+  '5-3-2': { mod: { def: 1.7, mid: 1.0, att: 0.8 } }
+};
+
+const LEAGUES_DATA = {
+  "Ligue 1": { teams: ["Paris Capitale", "Massilia FC", "Lions du Rhône", "AS Principauté", "Dogues du Nord", "Sang et Or", "Stade Breton", "Aiglons Azur", "Canaris Atlantique", "Racing Alsace"] },
+  "Premier League": { teams: ["London Red", "London Blue", "Manchester Red", "Manchester Blue", "Merseyside Red", "North London White", "Birmingham Blue", "West Ham Iron", "Newcastle Magpies", "Leicester Foxes"] },
+  "La Liga": { teams: ["Madrid White", "Barcelona Blue-Red", "Madrid Stripes", "Sevilla Red", "Valencia Bats", "Bilbao Lions", "Real Society", "Betis Green", "Villarreal Yellow", "Getafe Blue"] },
+  "Serie A": { teams: ["Turin White-Black", "Milan Red-Black", "Milan Blue-Black", "Rome Wolves", "Naples Sky Blue", "Florence Purple", "Lazio Eagles", "Atalanta Blue", "Torino Bulls", "Sassuolo Green"] },
+  "Bundesliga": { teams: ["Munich Red", "Dortmund Yellow", "Leipzig Bulls", "Leverkusen Factory", "Frankfurt Eagles", "Monchengladbach Colts", "Wolfsburg Green", "Berlin Iron", "Freiburg Wood", "Hoffenheim Blue"] }
+};
+
+const MATCH_EVENTS = {
+  midfield: ["Le ballon circule bien au milieu.", "Grosse intensité dans les duels.", "Interception autoritaire !"],
+  save: ["QUEL ARRÊT DU GARDIEN !", "Le portier s'interpose magnifiquement !", "Parade réflexe incroyable !"],
+  chance: ["Occasion ratée ! C'était tout proche...", "La frappe s'envole au-dessus !", "Poteau ! Quelle malchance !"],
+  goal: ["BUUUUUUUUT !", "Quelle finition magistrale !", "Le stade explose : BUT !"]
+};
+
+// --- HELPERS ---
+
+const generatePlayer = (name, position, tier) => {
+  const base = tier === 1 ? 58 : tier === 2 ? 74 : 86;
+  const r = () => Math.floor(Math.random() * 12);
+  let stats = { pac: base + r(), sho: base + r(), pas: base + r(), def: base + r() };
+  if (position === 'GK') { stats.def += 15; stats.sho = 10; }
+  if (position === 'FWD') { stats.sho += 15; stats.pac += 10; stats.def -= 25; }
+  if (position === 'DEF') { stats.def += 12; stats.sho -= 20; }
+  return {
+    id: Math.random().toString(36).substr(2, 9),
+    name, position, stats, stamina: 100,
+    overall: Math.floor((stats.pac + stats.sho + stats.pas + stats.def) / 4)
+  };
+};
+
+const getTeamSquad = (teamName, tier) => {
+  const players = [];
+  const realNames = PES_DATABASE[teamName] || [];
+  const positions = ['GK', 'DEF', 'DEF', 'DEF', 'DEF', 'MID', 'MID', 'MID', 'MID', 'FWD', 'FWD', 'DEF', 'MID', 'FWD', 'DEF', 'MID', 'GK', 'DEF'];
+  
+  positions.forEach((pos, i) => {
+    const name = realNames[i] || (GENERIC_NAMES[i % GENERIC_NAMES.length] + " " + (i + 1));
+    players.push(generatePlayer(name, pos, tier));
+  });
+
+  return {
+    id: Math.random().toString(36).substr(2, 9),
+    name: teamName,
+    roster: players,
+    lineup: players.slice(0, 11),
+    bench: players.slice(11, 18),
+    stats: { points: 0, played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0 },
+    tactics: { style: 'possession', formation: '4-4-2' }
+  };
+};
+
+const TeamLogo = ({ name, size = 16, className = "" }) => {
+    const nameLower = name.toLowerCase();
+    const isRed = nameLower.includes('red') || nameLower.includes('paris') || nameLower.includes('munich') || nameLower.includes('madrid stripes');
+    const isBlue = nameLower.includes('blue') || nameLower.includes('lions') || nameLower.includes('principauté');
+    
+    return (
+        <div className={`rounded-2xl flex items-center justify-center border shadow-2xl transition-all ${isRed ? 'bg-red-600/20 border-red-500/40' : isBlue ? 'bg-blue-600/20 border-blue-500/40' : 'bg-slate-700/20 border-slate-500/40'} ${className}`} style={{ width: size * 4, height: size * 4 }}>
+            {isRed ? <Shield size={size * 2.2} className="text-red-500 drop-shadow-lg" /> : isBlue ? <Activity size={size * 2.2} className="text-blue-500 drop-shadow-lg" /> : <Sword size={size * 2.2} className="text-slate-400 drop-shadow-lg" />}
+        </div>
+    );
+};
+
+// --- MAIN APP ---
+
+export default function App() {
+  const [setupStep, setSetupStep] = useState('lang'); 
+  const [lang, setLang] = useState('fr');
+  const [selectedLeague, setSelectedLeague] = useState('Ligue 1');
+  const [customTeamName, setCustomTeamName] = useState('Mon Club FC');
+  const [customStadium, setCustomStadium] = useState('Stade des Lumières');
+  
+  const [view, setView] = useState('home');
+  const [week, setWeek] = useState(1);
+  const [money, setMoney] = useState(5000000);
+  const [myTeam, setMyTeam] = useState(null);
+  const [opponents, setOpponents] = useState([]);
+  const [leagueTable, setLeagueTable] = useState([]);
+  const [nextOpponent, setNextOpponent] = useState(null);
+  const [calendar, setCalendar] = useState([]);
+  
+  const [formation, setFormation] = useState('4-4-2');
+  const [style, setStyle] = useState('possession');
+  const [selectedStarter, setSelectedStarter] = useState(null);
+  const [showCalendarModal, setShowCalendarModal] = useState(false);
+  const [clubDetails, setClubDetails] = useState(null);
+  
+  const [matchState, setMatchState] = useState({ active: false, time: 0, scores: {home:0, away:0}, commentary: [], paused: false, stats: {hPos: 50, hShots: 0, aShots: 0}});
+  const matchInterval = useRef(null);
+
+  const t = I18N[lang] || I18N.fr;
+
+  const initGame = () => {
+    const playerTeam = getTeamSquad(customTeamName, 1);
+    const leagueTeams = LEAGUES_DATA[selectedLeague].teams;
+    const aiTeams = leagueTeams.map(name => getTeamSquad(name, name.includes("Paris") || name.includes("London") || name.includes("Madrid") || name.includes("Manchester") ? 3 : 2));
+    const fixtures = aiTeams.map((opp, idx) => ({ week: idx + 1, opponent: opp.name, result: null }));
+    
+    setMyTeam(playerTeam);
+    setOpponents(aiTeams);
+    setNextOpponent(aiTeams[0]);
+    setCalendar(fixtures);
+    updateLeagueTable(playerTeam, aiTeams);
+    setSetupStep('game');
+  };
+
+  const updateLeagueTable = (team, aiTeams) => {
+    const all = [team, ...aiTeams].map(t => ({ id: t.id, name: t.name, ...t.stats }));
+    all.sort((a, b) => b.points - a.points || (b.gf - b.ga) - (a.gf - a.ga));
+    setLeagueTable(all);
+  };
+
+  // --- ENGINE (90 mins / 40s = 444ms per tick) ---
+
+  const getTeamPower = (players, styleKey, formationKey) => {
+    const sMod = TACTICAL_STYLES[styleKey] || { bonus: { pac: 1, sho: 1, pas: 1, def: 1 } };
+    const fMod = FORMATIONS_DATA[formationKey]?.mod || { def: 1, mid: 1, att: 1 };
+    
+    let pas = 0, sho = 0, def = 0, pac = 0;
+    players.forEach(p => {
+      const fatigueFactor = Math.max(0.2, p.stamina / 100);
+      pas += p.stats.pas * fatigueFactor * sMod.bonus.pas * fMod.mid;
+      sho += p.stats.sho * fatigueFactor * sMod.bonus.sho * fMod.att;
+      def += p.stats.def * fatigueFactor * sMod.bonus.def * fMod.def;
+      pac += p.stats.pac * fatigueFactor * sMod.bonus.pac;
+    });
+    return { pas: pas / 11, sho: sho / 11, def: def / 11, pac: pac / 11 };
+  };
+
+  const startMatch = () => {
+    setView('match');
+    setMatchState({ active: true, time: 0, scores: {home: 0, away: 0}, commentary: [{time: 0, text: "Les supporters hurlent ! Coup d'envoi !", type: 'neutral'}], paused: false, stats: {hPos: 50, hShots: 0, aShots: 0}});
+    matchInterval.current = setInterval(tick, 444); 
+  };
+
+  const tick = () => {
+    setMatchState(prev => {
+      if (prev.paused) return prev;
+      if (prev.time >= 90) { clearInterval(matchInterval.current); return { ...prev, active: false, time: 90 }; }
+      
+      const newTime = prev.time + 1;
+      const myP = getTeamPower(myTeam.lineup, style, formation);
+      const oppP = getTeamPower(nextOpponent.lineup, nextOpponent.tactics.style, nextOpponent.tactics.formation);
+
+      // SÉCURITÉ MATH : Éviter division par zéro pour le calcul de dominance (NaN%)
+      const totalPasPower = myP.pas + oppP.pas;
+      const dominance = totalPasPower > 0 ? myP.pas / totalPasPower : 0.5;
+      const hPos = Math.floor(dominance * 100);
+
+      let nScores = { ...prev.scores };
+      let nComm = [...prev.commentary];
+      let nStats = { ...prev.stats, hPos };
+
+      const roll = Math.random();
+      if (roll < 0.28) { 
+        const attacker = Math.random() < dominance ? 'home' : 'away';
+        if (roll < 0.09) {
+          if (attacker === 'home') {
+            nStats.hShots++;
+            // Impact réel de la stratégie : myP.sho vs oppP.def
+            if (myP.sho * Math.random() > oppP.def * 0.9 * Math.random()) {
+              nScores.home++;
+              nComm.unshift({ time: newTime, text: MATCH_EVENTS.goal[Math.floor(Math.random()*4)], type: 'goal' });
+            } else nComm.unshift({ time: newTime, text: MATCH_EVENTS.save[Math.floor(Math.random()*4)], type: 'save' });
+          } else {
+            nStats.aShots++;
+            if (oppP.sho * Math.random() > myP.def * 0.9 * Math.random()) {
+              nScores.away++;
+              nComm.unshift({ time: newTime, text: "But encaissé ! L'adversaire frappe fort.", type: 'bad' });
+            } else nComm.unshift({ time: newTime, text: "Grosse parade de votre gardien !", type: 'neutral' });
+          }
+        } else nComm.unshift({ time: newTime, text: MATCH_EVENTS.midfield[Math.floor(Math.random()*3)], type: 'neutral' });
+      }
+
+      if (newTime % 10 === 0) {
+        setMyTeam(mt => ({...mt, lineup: mt.lineup.map(p => ({...p, stamina: Math.max(5, p.stamina - 2.5)}))}));
+      }
+
+      return { ...prev, time: newTime, scores: nScores, commentary: nComm.slice(0, 30), stats: nStats };
+    });
+  };
+
+  const endMatch = () => {
+    const pts = matchState.scores.home > matchState.scores.away ? 3 : matchState.scores.home === matchState.scores.away ? 1 : 0;
+    const resString = `${matchState.scores.home}-${matchState.scores.away}`;
+    setCalendar(prev => prev.map(f => f.week === week ? { ...f, result: resString } : f));
+    setMyTeam(mt => {
+      const u = { ...mt };
+      u.stats.played++; u.stats.gf += matchState.scores.home; u.stats.ga += matchState.scores.away; u.stats.points += pts;
+      if (pts === 3) u.stats.won++; else if (pts === 1) u.stats.drawn++; else u.stats.lost++;
+      u.roster = u.roster.map(p => ({ ...p, stamina: Math.min(100, p.stamina + 15) }));
+      return u;
+    });
+    setWeek(w => w + 1);
+    setNextOpponent(opponents[week % opponents.length]);
+    setView('report');
+    setMoney(m => m + (pts * 150000) + 300000);
+  };
+
+  // --- RENDERING ---
+
+  const MatchReportView = () => {
+    const s = matchState.scores;
+    const stats = matchState.stats;
+    const pos = isFinite(stats.hPos) ? stats.hPos : 50;
+    
+    let advice = [];
+    if (s.home > s.away) {
+        advice.push("Victoire éclatante ! Vos joueurs ont respecté les consignes.");
+        if (pos > 55) advice.push("Maîtrise collective : La possession a été la clé du succès.");
+        else advice.push("Contre-attaque mortelle : Vous avez été d'un réalisme chirurgical.");
+    } else if (s.home < s.away) {
+        advice.push("Défaite amère. L'adversaire a su exploiter vos failles.");
+        if (pos < 45) advice.push("Milieu dépassé : Vous avez été dominé dans l'entrejeu. Changez pour un milieu à 5.");
+        if (stats.hShots > 5 && s.home === 0) advice.push("Attaque stérile : Trop de frappes manquées. Travaillez la finition.");
+    } else advice.push("Match nul équilibré. Les deux blocs étaient bien en place.");
+
+    return (
+      <div className="min-h-screen bg-slate-950 p-6 animate-fadeIn pb-24 text-white overflow-y-auto">
+        <div className="max-w-xl mx-auto space-y-6">
+          <h1 className="text-4xl font-black italic uppercase text-emerald-500 text-center mb-8 tracking-tighter">Rapport du Staff</h1>
+          <div className={`p-10 rounded-[3rem] border-2 flex flex-col items-center justify-center shadow-2xl ${s.home > s.away ? 'bg-emerald-900/20 border-emerald-500/50 shadow-emerald-500/20' : 'bg-red-900/20 border-red-500/50 shadow-red-500/20'}`}>
+             <div className="text-8xl font-black mb-2 tracking-tighter drop-shadow-2xl">{s.home} - {s.away}</div>
+             <div className="text-xl font-black italic opacity-70 uppercase tracking-widest">{s.home > s.away ? "Succès Tactique" : s.home === s.away ? "Score de parité" : "Échec Tactique"}</div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 text-center shadow-xl">
+               <BarChart3 className="mx-auto mb-2 text-emerald-500" />
+               <div className="text-3xl font-black">{pos}%</div>
+               <div className="text-[10px] uppercase font-black text-slate-500">Possession</div>
+            </div>
+            <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 text-center shadow-xl">
+               <Target className="mx-auto mb-2 text-yellow-500" />
+               <div className="text-3xl font-black">{stats.hShots}</div>
+               <div className="text-[10px] uppercase font-black text-slate-500">Tirs cadrés</div>
+            </div>
+          </div>
+          <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-2xl">
+              <div className="flex items-center gap-3 mb-6 font-black uppercase italic text-sm text-blue-400"><MessageSquare size={18} /> Débriefing Tactique</div>
+              <div className="space-y-4">
+                {advice.map((a, i) => (<div key={i} className="flex gap-4 p-5 bg-black/40 rounded-2xl border border-slate-800/50 text-xs text-slate-200 font-bold leading-relaxed items-center shadow-inner"><Info size={16} className="text-emerald-500 flex-shrink-0" /> {a}</div>))}
+              </div>
+          </div>
+          <button onClick={() => setView('home')} className="w-full bg-emerald-600 hover:bg-emerald-500 py-6 rounded-3xl font-black text-xl uppercase italic shadow-2xl transition-all border-b-4 border-emerald-800 active:scale-95">Bureau Manager</button>
+        </div>
+      </div>
+    );
+  };
+
+  const AnalysisModal = () => clubDetails && (
+    <div className="fixed inset-0 z-[120] bg-black/95 backdrop-blur-md flex items-center justify-center p-4">
+        <div className="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-[3rem] overflow-hidden animate-slideUp shadow-2xl">
+            <div className="p-8 border-b border-slate-800 flex justify-between items-center bg-slate-900/50">
+                <div className="flex items-center gap-5 text-white">
+                  <TeamLogo name={clubDetails.name} size={12} />
+                  <h2 className="text-2xl font-black italic uppercase tracking-tighter">{clubDetails.name}</h2>
+                </div>
+                <button onClick={() => setClubDetails(null)} className="p-2 bg-slate-800 rounded-full hover:bg-slate-700 text-white"><X size={24} /></button>
+            </div>
+            <div className="p-6 max-h-[70vh] overflow-y-auto space-y-3 custom-scrollbar">
+                {clubDetails.roster.map(p => (
+                    <div key={p.id} className="bg-slate-950 p-5 rounded-2xl border border-slate-800/50 flex justify-between items-center text-white hover:border-blue-500/30 transition-all">
+                        <div className="flex gap-5 items-center">
+                            <span className="text-[10px] font-black text-slate-500 bg-slate-800 px-3 py-1.5 rounded-lg w-10 text-center border border-slate-700">{p.position}</span>
+                            <span className="font-black text-base">{p.name}</span>
+                        </div>
+                        <div className="text-emerald-400 font-black text-xl italic">{p.overall} <span className="text-[9px] text-slate-500 uppercase not-italic">GÉN</span></div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    </div>
+  );
+
+  const SetupView = () => (
+    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6 text-white font-sans">
+      <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-[3rem] p-10 shadow-2xl animate-fadeIn">
+        {setupStep === 'lang' && (
+          <div className="text-center">
+            <Globe className="w-14 h-14 text-emerald-500 mx-auto mb-6" />
+            <h1 className="text-3xl font-black mb-10 uppercase italic tracking-widest">Ultra Manager <span className="text-emerald-500">Elite</span></h1>
+            <div className="grid grid-cols-2 gap-4">
+              {['fr', 'en', 'es', 'de'].map(l => (<button key={l} onClick={() => { setLang(l); setSetupStep('league'); }} className="py-6 rounded-2xl bg-slate-800 hover:bg-emerald-600 transition-all font-black uppercase text-xs border border-slate-700/50">{l}</button>))}
+            </div>
+          </div>
+        )}
+        {setupStep === 'league' && (
+          <>
+            <Trophy className="w-14 h-14 text-yellow-500 mx-auto mb-6" />
+            <h1 className="text-2xl font-black text-center mb-10 uppercase italic">{t.selectLeague}</h1>
+            <div className="space-y-3">
+              {Object.keys(LEAGUES_DATA).map(l => (<button key={l} onClick={() => { setSelectedLeague(l); setSetupStep('team'); }} className="w-full py-5 rounded-2xl bg-slate-800 hover:bg-yellow-600 transition-all font-black flex justify-between px-8 items-center text-sm border border-slate-700/50">{l} <ChevronRight size={18} /></button>))}
+            </div>
+          </>
+        )}
+        {setupStep === 'team' && (
+          <>
+            <Settings className="w-14 h-14 text-blue-500 mx-auto mb-6" />
+            <h1 className="text-2xl font-black text-center mb-10 uppercase italic">{t.setupTeam}</h1>
+            <div className="space-y-6">
+              <input type="text" value={customTeamName} onChange={(e) => setCustomTeamName(e.target.value)} className="w-full bg-slate-800 border border-slate-700 rounded-2xl p-5 outline-none font-black text-lg" placeholder={t.teamName} />
+              <input type="text" value={customStadium} onChange={(e) => setCustomStadium(e.target.value)} className="w-full bg-slate-800 border border-slate-700 rounded-2xl p-5 outline-none font-black text-lg" placeholder={t.stadiumName} />
+              <button onClick={initGame} className="w-full py-6 rounded-[2rem] bg-emerald-600 hover:bg-emerald-500 font-black text-xl shadow-2xl transition-all uppercase italic tracking-tighter">{t.start}</button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+
+  if (setupStep !== 'game') return <SetupView />;
+  if (view === 'report') return <MatchReportView />;
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-200 font-sans pb-24 selection:bg-emerald-500/30 overflow-x-hidden">
+      <AnalysisModal />
+      {showCalendarModal && <div className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-md flex items-center justify-center p-4"><div className="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-[2.5rem] overflow-hidden animate-slideUp shadow-2xl"><div className="p-8 border-b border-slate-800 flex justify-between items-center font-black uppercase italic text-white"><h2>{t.calendar}</h2><button onClick={() => setShowCalendarModal(false)} className="p-2 bg-slate-800 rounded-full hover:bg-slate-700 transition-colors"><X size={20} /></button></div><div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto custom-scrollbar">{calendar.map((f, i) => (<div key={i} className={`p-6 rounded-2xl border flex justify-between items-center transition-all ${f.week === week ? 'bg-emerald-900/20 border-emerald-500/40' : 'bg-slate-950 border-slate-800/50'}`}><span className="text-sm font-bold">Semaine {f.week} vs {f.opponent}</span><span className="font-mono text-emerald-400 font-black px-4 py-2 bg-black/40 rounded-xl border border-emerald-500/20">{f.result || 'À VENIR'}</span></div>))}</div></div></div>}
+      
+      {/* HUD */}
+      <div className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 p-5 flex justify-between items-center shadow-2xl">
+        <div className="flex items-center gap-4">
+          <TeamLogo name={selectedLeague} size={9} />
+          <div><div className="text-[10px] text-emerald-500 font-black uppercase tracking-widest mb-1">{selectedLeague}</div><div className="font-black text-white text-base leading-none">{customTeamName}</div></div>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="text-right mr-2"><div className="text-[10px] text-slate-500 font-black uppercase tracking-widest">{t.week} {week}</div><div className="text-emerald-400 font-mono font-black text-sm">{money.toLocaleString()} €</div></div>
+          <button onClick={() => setShowCalendarModal(true)} className="bg-slate-800 p-3 rounded-2xl hover:border-emerald-500 transition-all shadow-inner border border-slate-700/50"><Calendar size={22} className="text-emerald-500" /></button>
+        </div>
+      </div>
+
+      {/* DASHBOARD */}
+      {view === 'home' && (
+        <div className="p-4 space-y-6 animate-fadeIn pb-32">
+          <div className="bg-slate-900 rounded-[3rem] p-10 border border-slate-800 shadow-2xl relative overflow-hidden group">
+            <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:opacity-10 transition-opacity"><Trophy size={180} /></div>
+            <div className="flex items-center justify-between mb-10">
+              <div className="text-center w-5/12">
+                 <TeamLogo name={customTeamName} size={16} className="mx-auto mb-3" />
+                 <div className="text-[10px] font-black uppercase text-slate-500 mb-1">VOUS</div>
+                 <div className="text-sm font-black uppercase truncate italic">{customTeamName}</div>
+              </div>
+              <div className="text-3xl font-black text-slate-700 italic opacity-40">VS</div>
+              <div className="text-center w-5/12">
+                 <TeamLogo name={nextOpponent?.name || "???"} size={16} className="mx-auto mb-3" />
+                 <div className="text-[10px] font-black uppercase text-slate-500 mb-1">ADV.</div>
+                 <div className="text-sm font-black uppercase truncate italic">{nextOpponent?.name}</div>
+              </div>
+            </div>
+            
+            <div className="flex gap-4 items-center text-[10px] text-slate-400 mb-10 bg-black/30 p-5 rounded-3xl border border-slate-800/50 font-black uppercase tracking-widest shadow-inner">
+              <MapPin size={18} className="text-emerald-500" />
+              <span>{customStadium} <span className="text-slate-600 ml-2">| Semaine {week}</span></span>
+            </div>
+
+            <button onClick={startMatch} className="w-full bg-emerald-600 hover:bg-emerald-500 py-7 rounded-[2.5rem] font-black text-2xl flex items-center justify-center gap-5 shadow-2xl uppercase italic tracking-tighter transition-all active:scale-[0.98] border-b-4 border-emerald-800">
+              <Play size={28} fill="currentColor" /> {t.play}
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            <label className="text-[10px] text-slate-500 font-black uppercase tracking-widest px-4">Tactique Immédiate</label>
+            <div className="grid grid-cols-2 gap-5">
+               <div onClick={() => setView('tactics')} className="bg-slate-900 p-8 rounded-[2rem] border border-slate-800 hover:border-blue-500 transition-all cursor-pointer shadow-xl group relative overflow-hidden">
+                 <Layout className="text-blue-500 mb-4 group-hover:scale-110 transition-transform" size={32} />
+                 <div className="text-[10px] text-slate-500 uppercase font-black mb-1">Formation</div>
+                 <div className="text-2xl font-black text-white italic">{formation}</div>
+               </div>
+               <div onClick={() => setView('tactics')} className="bg-slate-900 p-8 rounded-[2rem] border border-slate-800 hover:border-orange-500 transition-all cursor-pointer shadow-xl group relative overflow-hidden">
+                 <Activity className="text-orange-500 mb-4 group-hover:scale-110 transition-transform" size={32} />
+                 <div className="text-[10px] text-slate-500 uppercase font-black mb-1">Style Tactique</div>
+                 <div className="text-2xl font-black text-white italic capitalize">{TACTICAL_STYLES[style]?.name}</div>
+               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {view === 'squad' && (
+        <div className="p-4 space-y-6 animate-fadeIn pb-32">
+          <h2 className="text-2xl font-black text-white italic uppercase tracking-tighter">{t.squad}</h2>
+          <div className="bg-slate-900 rounded-[2.5rem] border border-slate-800 p-3 shadow-2xl divide-y divide-slate-800/50">
+            {myTeam.lineup.map(p => (
+              <div key={p.id} onClick={() => setSelectedStarter(selectedStarter === p.id ? null : p.id)} className={`p-5 rounded-3xl transition-all cursor-pointer flex justify-between items-center group mb-1 ${selectedStarter === p.id ? 'bg-blue-900/40 border-blue-500 shadow-xl scale-[1.02]' : 'hover:bg-slate-950 border border-transparent'}`}>
+                <div className="flex items-center gap-5">
+                  <div className="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center font-black text-[10px] text-slate-400 shadow-inner border border-slate-700/50">{p.position}</div>
+                  <div><div className="font-black text-base text-white group-hover:text-blue-400 transition-colors uppercase">{p.name}</div><div className="flex gap-4 text-[10px] font-bold uppercase mt-1"><span className="text-slate-500">GÉN: <span className="text-white">{p.overall}</span></span><span className={p.stamina > 75 ? 'text-emerald-400' : 'text-red-400'}><Zap size={10} fill="currentColor" className="inline" /> {Math.floor(p.stamina)}%</span></div></div>
+                </div>
+                <div className="flex gap-1.5">{Object.keys(p.stats).map(s => (<div key={s} className="w-9 flex flex-col items-center bg-black/20 rounded-lg p-1.5 border border-white/5"><div className="text-[8px] text-slate-500 leading-none mb-1 uppercase">{t.stats[s]}</div><div className="text-[11px] font-black text-slate-200">{p.stats[s]}</div></div>))}</div>
+              </div>
+            ))}
+          </div>
+          {selectedStarter && <div className="fixed inset-x-4 bottom-24 bg-blue-600 rounded-[2.5rem] p-10 shadow-2xl animate-slideUp z-[130] border-2 border-blue-400 text-white"><div className="flex justify-between items-center mb-8 font-black uppercase italic tracking-tighter text-xl"><h3>Choisir Remplaçant</h3><button onClick={() => setSelectedStarter(null)} className="p-3 bg-blue-800 rounded-full shadow-lg hover:bg-blue-900 transition-all"><X size={24} /></button></div><div className="space-y-3 max-h-80 overflow-y-auto pr-3 custom-scrollbar">{myTeam.bench.map(p => (<button key={p.id} onClick={() => { const newTeam = { ...myTeam }; const sIdx = newTeam.lineup.findIndex(lp => lp.id === selectedStarter); const bIdx = newTeam.bench.findIndex(bp => bp.id === p.id); const temp = newTeam.lineup[sIdx]; newTeam.lineup[sIdx] = newTeam.bench[bIdx]; newTeam.bench[bIdx] = temp; setMyTeam(newTeam); setSelectedStarter(null); }} className="w-full bg-blue-700/50 p-6 rounded-3xl flex justify-between border border-blue-500/50 shadow-xl items-center hover:bg-blue-800 transition-all active:scale-95"><div className="flex gap-5 items-center"><span className="text-[10px] font-black bg-blue-900 px-3 py-1.5 rounded-lg w-10 text-center shadow-inner">{p.position}</span><span className="font-black text-base">{p.name}</span></div><div className="font-black text-base italic">{p.overall} OVR</div></button>))}</div></div>}
+        </div>
+      )}
+
+      {view === 'league' && (
+        <div className="p-4 animate-fadeIn pb-32">
+          <h2 className="text-2xl font-black text-white mb-6 italic uppercase tracking-tighter"><Trophy className="text-yellow-500 inline mr-2" /> {t.league}</h2>
+          <div className="bg-slate-900 rounded-[2.5rem] border border-slate-800 overflow-hidden shadow-2xl">
+            <table className="w-full text-left text-sm">
+              <thead><tr className="bg-black/40 text-[9px] text-slate-500 uppercase font-black tracking-[0.4em]"><th className="p-7">Club</th><th className="p-7 text-center">PTS</th><th className="p-7 text-center">MJ</th></tr></thead>
+              <tbody className="divide-y divide-slate-800/50">
+                {leagueTable.map((team, i) => (
+                  <tr key={team.id} onClick={() => { const club = team.id === myTeam.id ? myTeam : opponents.find(o => o.id === team.id); setClubDetails(club); }} className={`cursor-pointer hover:bg-slate-800/40 transition-all ${team.id === myTeam.id ? 'bg-emerald-500/10' : ''}`}>
+                    <td className="p-7 font-bold flex items-center gap-5">
+                      <span className={`w-8 h-8 rounded-xl flex items-center justify-center text-[11px] ${i < 3 ? 'bg-yellow-600/20 text-yellow-500 font-black border border-yellow-500/30' : 'bg-slate-800 text-slate-500 shadow-inner'}`}>{i + 1}</span>
+                      <span className="truncate max-w-[160px] font-black italic uppercase tracking-tighter text-base">{team.name}</span>
+                    </td>
+                    <td className="p-7 text-center font-black text-white text-xl">{team.points}</td>
+                    <td className="p-7 text-center font-mono text-slate-500 text-sm">{team.played}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {view === 'tactics' && (
+        <div className="p-4 space-y-8 animate-fadeIn pb-32">
+          <h2 className="text-2xl font-black text-white italic uppercase tracking-tighter">{t.tactics}</h2>
+          <div className="space-y-4"><label className="text-[10px] text-slate-500 font-black uppercase tracking-widest mb-2 block">Formation Tactique</label><div className="grid grid-cols-2 gap-4">{Object.keys(FORMATIONS_DATA).map(f => (<button key={f} onClick={() => setFormation(f)} className={`p-7 rounded-[2rem] border transition-all font-black text-2xl italic ${formation === f ? 'bg-blue-600 border-blue-400 text-white shadow-2xl scale-[1.05] ring-4 ring-blue-500/20' : 'bg-slate-900 border-slate-800 text-slate-500'}`}>{f}</button>))}</div></div>
+          <div className="space-y-4"><label className="text-[10px] text-slate-500 font-black uppercase tracking-widest mb-2 block">Style Global</label><div className="space-y-4">{Object.keys(TACTICAL_STYLES).map(s => (<button key={s} onClick={() => setStyle(s)} className={`w-full p-7 rounded-[2rem] border transition-all flex justify-between items-center ${style === s ? 'bg-orange-600 border-orange-400 text-white shadow-2xl scale-[1.02] ring-4 ring-orange-500/20' : 'bg-slate-900 border-slate-800 text-slate-500'}`}><span className="font-black uppercase italic text-xl">{TACTICAL_STYLES[s].name}</span>{style === s && <CheckCircle2 size={32} />}</button>))}</div></div>
+        </div>
+      )}
+
+      {view === 'match' && (
+        <div className="fixed inset-0 z-[150] bg-slate-950 flex flex-col animate-fadeIn">
+          <div className="bg-slate-900 p-8 border-b border-slate-800 shadow-2xl">
+            <div className="flex justify-between items-center mb-12">
+              <div className="text-center w-5/12 text-white">
+                <TeamLogo name={myTeam.name} size={16} className="mx-auto mb-3" />
+                <div className="text-sm font-black truncate italic uppercase tracking-tighter">{myTeam.name}</div>
+              </div>
+              
+              {/* SCORE BOARD HORIZONTAL - FIXED LAYOUT */}
+              <div className="flex items-center gap-8 bg-black/90 px-12 py-6 rounded-[3rem] border-2 border-slate-800 shadow-[0_0_40px_rgba(16,185,129,0.15)] ring-1 ring-emerald-500/10">
+                  <span className="text-7xl font-mono font-black text-emerald-500 leading-none drop-shadow-[0_0_10px_rgba(16,185,129,0.5)]">{matchState.scores.home}</span>
+                  <div className="w-[2px] h-12 bg-slate-800 rounded-full opacity-50" />
+                  <span className="text-7xl font-mono font-black text-emerald-500 leading-none drop-shadow-[0_0_10px_rgba(16,185,129,0.5)]">{matchState.scores.away}</span>
+              </div>
+
+              <div className="text-center w-5/12 text-white">
+                <TeamLogo name={nextOpponent.name} size={16} className="mx-auto mb-3" />
+                <div className="text-sm font-black truncate italic uppercase tracking-tighter">{nextOpponent.name}</div>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-8">
+              <div className="flex flex-col items-center">
+                 <span className="text-base font-black bg-emerald-600 text-white px-5 py-2 rounded-2xl shadow-lg border border-emerald-400/20">{matchState.time}'</span>
+              </div>
+              <div className="flex-1 space-y-3">
+                <div className="h-4 bg-slate-800 rounded-full overflow-hidden flex shadow-inner border border-slate-700/50">
+                  <div className="h-full bg-emerald-500 transition-all duration-700 shadow-[0_0_20px_rgba(16,185,129,0.8)] border-r-4 border-emerald-300/30" style={{width: `${Math.min(100, (matchState.time / 90) * 100)}%`}}></div>
+                </div>
+                <div className="flex justify-between text-[11px] font-black uppercase text-slate-500 tracking-[0.3em] px-1">
+                    <span className="flex items-center gap-2"><BarChart3 size={12} /> POS: {Number.isFinite(matchState.stats.hPos) ? matchState.stats.hPos : 50}%</span>
+                    <span className="flex items-center gap-2"><Target size={12} /> TIRS: {matchState.stats.hShots} vs {matchState.stats.aShots}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-8 space-y-5 bg-slate-950 scroll-smooth custom-scrollbar">
+            {matchState.commentary.map((c, i) => (
+              <div key={i} className={`p-7 rounded-[2.5rem] text-sm border-l-[10px] animate-slideUp shadow-2xl ${c.type === 'goal' ? 'bg-emerald-900/30 border-emerald-500 text-emerald-100' : c.type === 'bad' ? 'bg-red-900/30 border-red-500 text-red-100' : 'bg-slate-900/50 border-slate-800 text-slate-400'}`}>
+                <div className="font-black text-[10px] opacity-40 mb-2 tracking-[0.2em] uppercase italic">{c.time}' Minute de jeu</div>
+                <div className="font-black text-lg leading-snug italic tracking-tight">{c.text}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="p-8 bg-slate-900 border-t border-slate-800 shadow-[0_-10px_40px_rgba(0,0,0,0.5)] space-y-6">
+             {/* Live Tactics Bar */}
+             <div className="flex flex-col gap-4">
+                <div className="flex gap-2 overflow-x-auto pb-3 no-scrollbar items-center px-2">
+                   {Object.keys(TACTICAL_STYLES).map(s => (<button key={s} onClick={() => setStyle(s)} className={`px-6 py-4 rounded-2xl text-[9px] font-black uppercase border whitespace-nowrap shadow-lg transition-all ${style === s ? 'bg-emerald-600 border-emerald-400 text-white scale-110 ring-4 ring-emerald-500/20' : 'bg-slate-800 border-slate-700 text-slate-500 opacity-60'}`}>{TACTICAL_STYLES[s].name}</button>))}
+                </div>
+                <div className="flex gap-2 overflow-x-auto pb-3 no-scrollbar items-center px-2">
+                   {Object.keys(FORMATIONS_DATA).map(f => (<button key={f} onClick={() => setFormation(f)} className={`px-7 py-4 rounded-2xl text-[9px] font-black uppercase border whitespace-nowrap shadow-lg transition-all ${formation === f ? 'bg-blue-600 border-blue-400 text-white scale-110 ring-4 ring-blue-500/20' : 'bg-slate-800 border-slate-700 text-slate-500 opacity-60'}`}>{f}</button>))}
+                </div>
+             </div>
+            {!matchState.active && <button onClick={endMatch} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-black py-7 rounded-[2.5rem] text-3xl uppercase italic tracking-tighter shadow-2xl border-b-8 border-blue-800 active:scale-95 transition-all flex items-center justify-center gap-4">VOIR LE BILLET DE MATCH <ChevronRight size={36} /></button>}
+          </div>
+        </div>
+      )}
+
+      {/* NAVIGATION BAR */}
+      <div className="fixed bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-2xl border-t border-slate-800 flex justify-around p-5 z-50 shadow-[0_-20px_60px_rgba(0,0,0,1)]">
+        <button onClick={() => setView('home')} className={`flex flex-col items-center gap-2 transition-all ${view === 'home' ? 'text-emerald-500 scale-125' : 'text-slate-500 hover:text-slate-200'}`}><Activity size={28} /><span className="text-[10px] font-black uppercase tracking-widest">{t.home}</span></button>
+        <button onClick={() => setView('squad')} className={`flex flex-col items-center gap-2 transition-all ${view === 'squad' ? 'text-emerald-500 scale-125' : 'text-slate-500 hover:text-slate-200'}`}><Users size={28} /><span className="text-[10px] font-black uppercase tracking-widest">{t.squad}</span></button>
+        <button onClick={() => setView('tactics')} className={`flex flex-col items-center gap-2 transition-all ${view === 'tactics' ? 'text-emerald-500 scale-125' : 'text-slate-500 hover:text-slate-200'}`}><Shield size={28} /><span className="text-[10px] font-black uppercase tracking-widest">{t.tactics}</span></button>
+        <button onClick={() => setView('league')} className={`flex flex-col items-center gap-2 transition-all ${view === 'league' ? 'text-emerald-500 scale-125' : 'text-slate-500 hover:text-slate-200'}`}><Trophy size={28} /><span className="text-[10px] font-black uppercase tracking-widest">{t.league}</span></button>
+      </div>
+
+      <style dangerouslySetInnerHTML={{ __html: `
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .animate-fadeIn { animation: fadeIn 1s ease-out; }
+        .animate-slideUp { animation: slideUp 0.7s cubic-bezier(0.16, 1, 0.3, 1); }
+        .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 10px; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        input::placeholder { color: #475569; opacity: 0.7; font-style: italic; }
+      `}} />
+    </div>
+  );
+}
